@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<meta name="robots" content="noindex, nofollow" />
+<title>小鹿启学 · 作战看板（加密访问）</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: #f1f5f9;
+    color: #0f172a;
+  }
+
+  /* ---- LOCK SCREEN ---- */
+  #lockScreen {
+    min-height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: linear-gradient(145deg, #ecfdf5 0%, #eff6ff 55%, #f5f3ff 100%);
+  }
+  .lock-card {
+    width: 100%;
+    max-width: 390px;
+    background: #ffffff;
+    border-radius: 20px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.08);
+    padding: 30px 26px 26px 26px;
+    text-align: center;
+  }
+  .lock-badge {
+    width: 58px;
+    height: 58px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #15803d, #0d9488);
+    color: #ffffff;
+    font-size: 26px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 14px;
+    box-shadow: 0 8px 20px rgba(21, 128, 61, 0.25);
+  }
+  .lock-title {
+    font-size: 20px;
+    font-weight: 800;
+    margin: 0 0 6px 0;
+    color: #0f172a;
+  }
+  .lock-sub {
+    font-size: 12.5px;
+    color: #64748b;
+    margin: 0 0 22px 0;
+    line-height: 1.5;
+  }
+  .pwd-wrap {
+    position: relative;
+    margin-bottom: 12px;
+  }
+  .pwd-input {
+    width: 100%;
+    height: 44px;
+    padding: 0 46px 0 14px;
+    border-radius: 11px;
+    border: 1.5px solid #cbd5e1;
+    font-size: 15px;
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .pwd-input:focus {
+    border-color: #15803d;
+    box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.14);
+  }
+  .pwd-eye {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    font-size: 16px;
+    color: #64748b;
+    padding: 6px;
+  }
+  .remember-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12.5px;
+    color: #475569;
+    margin-bottom: 16px;
+  }
+  .remember-row label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+  .unlock-btn {
+    width: 100%;
+    height: 44px;
+    border: none;
+    border-radius: 11px;
+    background: linear-gradient(135deg, #15803d, #16a34a);
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.1s, opacity 0.15s;
+  }
+  .unlock-btn:disabled { opacity: 0.6; cursor: wait; }
+  .unlock-btn:active:not(:disabled) { transform: scale(0.99); }
+  .lock-err {
+    min-height: 20px;
+    margin-top: 10px;
+    font-size: 12.5px;
+    color: #dc2626;
+    font-weight: 600;
+  }
+  .lock-foot {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px dashed #e2e8f0;
+    font-size: 11px;
+    color: #94a3b8;
+  }
+
+  /* ---- APP SHELL ---- */
+  #appShell {
+    display: none;
+    flex-direction: column;
+    height: 100%;
+  }
+  .top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    background: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+    flex-wrap: wrap;
+    z-index: 10;
+  }
+  .tabs {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .tab-btn {
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #334155;
+    padding: 6px 11px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .tab-btn.active {
+    background: #15803d;
+    border-color: #15803d;
+    color: #ffffff;
+  }
+  .top-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    color: #64748b;
+  }
+  .lock-out-btn {
+    border: 1px solid #fecaca;
+    background: #fef2f2;
+    color: #b91c1c;
+    padding: 5px 10px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  #viewerFrame {
+    flex: 1;
+    width: 100%;
+    border: none;
+    background: #ffffff;
+  }
+</style>
+</head>
+<body>
+
+<div id="lockScreen">
+  <form class="lock-card" id="unlockForm">
+    <div class="lock-badge">鹿</div>
+    <h1 class="lock-title">小鹿启学 · 作战看板</h1>
+    <p class="lock-sub">本页面已启用 AES-256-GCM 端到端加密<br/>请输入访问口令解锁查看排期、文案与数据</p>
+    <div class="pwd-wrap">
+      <input class="pwd-input" id="pwdInput" type="password" placeholder="请输入访问口令" autocomplete="current-password" required />
+      <button type="button" class="pwd-eye" id="toggleEye" title="显示/隐藏口令">👁</button>
+    </div>
+    <div class="remember-row">
+      <label><input type="checkbox" id="rememberChk" checked /> 本设备记住口令</label>
+      <span>同步：2026-12-09 11:53</span>
+    </div>
+    <button type="submit" class="unlock-btn" id="unlockBtn">解锁进入看板</button>
+    <div class="lock-err" id="lockErr"></div>
+    <div class="lock-foot">🔒 只读加密镜像 · 修改数据请在 Mac 本地编辑器一键同步</div>
+  </form>
+</div>
+
+<div id="appShell">
+  <div class="top-bar">
+    <div class="tabs">
+      <button class="tab-btn active" data-view="warboard">03 小鹿启学（作战看板）</button>
+      <button class="tab-btn" data-view="xiaolu">03 小鹿启学（导图）</button>
+      <button class="tab-btn" data-view="luochuan">01 珞川设计</button>
+      <button class="tab-btn" data-view="qiaoshou">02 巧手优等生</button>
+    </div>
+    <div class="top-right">
+      <span>🔒 同步于 2026-12-09 11:53</span>
+      <button class="lock-out-btn" id="btnLockOut">锁定退出</button>
+    </div>
+  </div>
+  <iframe id="viewerFrame" sandbox="allow-scripts allow-same-origin allow-downloads allow-modals allow-popups"></iframe>
+</div>
+
+<script>
+const SALT_B64 = "6JeKLrLwoIIxF2ed4E124A==";
+const ITERATIONS = 200000;
+const VER = "20261209115329";
+const LS_PWD_KEY = "xhs_warboard_passphrase_v1";
+
+let derivedKey = null;
+const viewHtmlCache = new Map();
+const mediaBlobCache = new Map();
+
+function b64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function deriveAesKey(passphrase) {
+  const enc = new TextEncoder();
+  const baseKey = await crypto.subtle.importKey("raw", enc.encode(passphrase), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt: b64ToBytes(SALT_B64), iterations: ITERATIONS, hash: "SHA-256" },
+    baseKey,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["decrypt"]
+  );
+}
+
+async function fetchAndDecryptBytes(relUrl, key) {
+  const resp = await fetch(relUrl + "?v=" + VER, { cache: "no-store" });
+  if (!resp.ok) throw new Error("文件加载失败 (" + resp.status + ")");
+  const buf = new Uint8Array(await resp.arrayBuffer());
+  if (buf.length < 28) throw new Error("密文格式异常");
+  const iv = buf.slice(0, 12);
+  const ct = buf.slice(12);
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ct);
+  return new Uint8Array(plain);
+}
+
+// Exposed to decrypted iframe so images decrypt on-demand in memory
+window.__decryptMedia = async function(encPath, mime) {
+  if (!derivedKey) throw new Error("未解锁");
+  if (mediaBlobCache.has(encPath)) return mediaBlobCache.get(encPath);
+  const bytes = await fetchAndDecryptBytes(encPath, derivedKey);
+  const blobUrl = URL.createObjectURL(new Blob([bytes], { type: mime || "image/jpeg" }));
+  mediaBlobCache.set(encPath, blobUrl);
+  return blobUrl;
+};
+
+async function loadView(viewName) {
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.view === viewName));
+  const frame = document.getElementById("viewerFrame");
+  if (viewHtmlCache.has(viewName)) {
+    frame.srcdoc = viewHtmlCache.get(viewName);
+    return;
+  }
+  const bytes = await fetchAndDecryptBytes("views/" + viewName + ".enc", derivedKey);
+  const htmlText = new TextDecoder("utf-8").decode(bytes);
+  viewHtmlCache.set(viewName, htmlText);
+  frame.srcdoc = htmlText;
+}
+
+async function tryUnlock(passphrase, remember) {
+  const btn = document.getElementById("unlockBtn");
+  const errEl = document.getElementById("lockErr");
+  errEl.textContent = "";
+  btn.disabled = true;
+  btn.textContent = "正在解密验证…";
+  try {
+    const key = await deriveAesKey(passphrase.trim());
+    // Decrypt default warboard view to verify key integrity (GCM auth tag rejects wrong password!)
+    const bytes = await fetchAndDecryptBytes("views/warboard.enc", key);
+    const htmlText = new TextDecoder("utf-8").decode(bytes);
+    derivedKey = key;
+    viewHtmlCache.set("warboard", htmlText);
+    if (remember) {
+      try { localStorage.setItem(LS_PWD_KEY, passphrase.trim()); } catch (_) {}
+    } else {
+      try { localStorage.removeItem(LS_PWD_KEY); } catch (_) {}
+    }
+    document.getElementById("lockScreen").style.display = "none";
+    document.getElementById("appShell").style.display = "flex";
+    document.getElementById("viewerFrame").srcdoc = htmlText;
+  } catch (e) {
+    errEl.textContent = "口令错误或解密失败，请检查后重试";
+    try { localStorage.removeItem(LS_PWD_KEY); } catch (_) {}
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "解锁进入看板";
+  }
+}
+
+document.getElementById("toggleEye").addEventListener("click", () => {
+  const inp = document.getElementById("pwdInput");
+  inp.type = inp.type === "password" ? "text" : "password";
+});
+
+document.getElementById("unlockForm").addEventListener("submit", e => {
+  e.preventDefault();
+  tryUnlock(document.getElementById("pwdInput").value, document.getElementById("rememberChk").checked);
+});
+
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.addEventListener("click", () => loadView(btn.dataset.view));
+});
+
+document.getElementById("btnLockOut").addEventListener("click", () => {
+  derivedKey = null;
+  viewHtmlCache.clear();
+  mediaBlobCache.forEach(u => URL.revokeObjectURL(u));
+  mediaBlobCache.clear();
+  try { localStorage.removeItem(LS_PWD_KEY); } catch (_) {}
+  document.getElementById("viewerFrame").srcdoc = "";
+  document.getElementById("pwdInput").value = "";
+  document.getElementById("appShell").style.display = "none";
+  document.getElementById("lockScreen").style.display = "flex";
+});
+
+// Auto-unlock if saved on this device
+(function autoBoot() {
+  try {
+    const saved = localStorage.getItem(LS_PWD_KEY);
+    if (saved) {
+      document.getElementById("pwdInput").value = saved;
+      tryUnlock(saved, true);
+    }
+  } catch (_) {}
+})();
+</script>
+</body>
+</html>
