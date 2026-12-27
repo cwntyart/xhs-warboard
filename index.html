@@ -148,15 +148,22 @@
     padding: 8px 12px;
     background: #ffffff;
     border-bottom: 1px solid #e2e8f0;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     z-index: 10;
   }
   .tabs {
     display: flex;
     gap: 6px;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    flex: 1;
+    min-width: 0;
   }
+  .tabs::-webkit-scrollbar { display: none; }
   .tab-btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
     border: 1px solid #e2e8f0;
     background: #f8fafc;
     color: #334155;
@@ -172,11 +179,18 @@
     color: #ffffff;
   }
   .top-right {
+    flex: 0 0 auto;
     display: flex;
     align-items: center;
     gap: 8px;
     font-size: 11.5px;
     color: #64748b;
+  }
+  @media (max-width: 640px) {
+    .top-bar { padding: 6px 8px; gap: 6px; }
+    .top-right .sync-txt { display: none; }
+    .tab-btn { padding: 6px 9px; font-size: 12px; }
+    .lock-out-btn { padding: 5px 8px; font-size: 11.5px; }
   }
   .lock-out-btn {
     border: 1px solid #fecaca;
@@ -209,7 +223,7 @@
     </div>
     <div class="remember-row">
       <label><input type="checkbox" id="rememberChk" checked /> 本设备记住口令</label>
-      <span>同步：2026-12-09 11:54</span>
+      <span>同步：2026-12-27 23:53</span>
     </div>
     <button type="submit" class="unlock-btn" id="unlockBtn">解锁进入看板</button>
     <div class="lock-err" id="lockErr"></div>
@@ -220,23 +234,24 @@
 <div id="appShell">
   <div class="top-bar">
     <div class="tabs">
-      <button class="tab-btn active" data-view="warboard">03 小鹿启学（作战看板）</button>
-      <button class="tab-btn" data-view="xiaolu">03 小鹿启学（导图）</button>
-      <button class="tab-btn" data-view="luochuan">01 珞川设计</button>
-      <button class="tab-btn" data-view="qiaoshou">02 巧手优等生</button>
+      <button class="tab-btn" data-view="mobile">📱 手机发布速查</button>
+      <button class="tab-btn active" data-view="warboard">💻 完整作战看板</button>
+      <button class="tab-btn" data-view="xiaolu">小鹿导图</button>
+      <button class="tab-btn" data-view="luochuan">01 珞川</button>
+      <button class="tab-btn" data-view="qiaoshou">02 巧手</button>
     </div>
     <div class="top-right">
-      <span>🔒 同步于 2026-12-09 11:54</span>
-      <button class="lock-out-btn" id="btnLockOut">锁定退出</button>
+      <span class="sync-txt">🔒 同步于 2026-12-27 23:53</span>
+      <button class="lock-out-btn" id="btnLockOut">锁定</button>
     </div>
   </div>
-  <iframe id="viewerFrame" sandbox="allow-scripts allow-same-origin allow-downloads allow-modals allow-popups"></iframe>
+  <iframe id="viewerFrame" allow="clipboard-write" sandbox="allow-scripts allow-same-origin allow-downloads allow-modals allow-popups"></iframe>
 </div>
 
 <script>
-const SALT_B64 = "8HbCARqStknVl6ukTYDnQw==";
+const SALT_B64 = "db+3r6RdpE6lFOneNQB58Q==";
 const ITERATIONS = 200000;
-const VER = "20261209115427";
+const VER = "20261227235319";
 const LS_PWD_KEY = "xhs_warboard_passphrase_v1";
 
 let derivedKey = null;
@@ -283,6 +298,34 @@ window.__decryptMedia = async function(encPath, mime) {
   return blobUrl;
 };
 
+// Reliable top-level clipboard copy for iOS Safari / Android / Desktop
+window.__copyText = async function(txt) {
+  const text = String(txt || "");
+  if (!text) return false;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (_) {}
+  }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.cssText = "position:fixed;left:-9999px;top:0;font-size:16px;opacity:0;";
+  document.body.appendChild(ta);
+  const range = document.createRange();
+  range.selectNodeContents(ta);
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+  ta.setSelectionRange(0, 999999);
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (_) {}
+  sel.removeAllRanges();
+  ta.remove();
+  return ok;
+};
+
 async function loadView(viewName) {
   document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.view === viewName));
   const frame = document.getElementById("viewerFrame");
@@ -304,11 +347,12 @@ async function tryUnlock(passphrase, remember) {
   btn.textContent = "正在解密验证…";
   try {
     const key = await deriveAesKey(passphrase.trim());
-    // Decrypt default warboard view to verify key integrity (GCM auth tag rejects wrong password!)
-    const bytes = await fetchAndDecryptBytes("views/warboard.enc", key);
+    // Default to mobile-first publishing view on phones, full warboard on desktop
+    const defaultView = window.innerWidth <= 820 ? "mobile" : "warboard";
+    const bytes = await fetchAndDecryptBytes("views/" + defaultView + ".enc", key);
     const htmlText = new TextDecoder("utf-8").decode(bytes);
     derivedKey = key;
-    viewHtmlCache.set("warboard", htmlText);
+    viewHtmlCache.set(defaultView, htmlText);
     if (remember) {
       try { localStorage.setItem(LS_PWD_KEY, passphrase.trim()); } catch (_) {}
     } else {
@@ -316,6 +360,7 @@ async function tryUnlock(passphrase, remember) {
     }
     document.getElementById("lockScreen").style.display = "none";
     document.getElementById("appShell").style.display = "flex";
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.view === defaultView));
     document.getElementById("viewerFrame").srcdoc = htmlText;
   } catch (e) {
     errEl.textContent = "口令错误或解密失败，请检查后重试";
