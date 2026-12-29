@@ -4,6 +4,9 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
 <meta name="robots" content="noindex, nofollow" />
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+<meta http-equiv="Pragma" content="no-cache" />
+<meta http-equiv="Expires" content="0" />
 <title>小鹿启学 · 作战看板（加密访问）</title>
 <style>
   * { box-sizing: border-box; }
@@ -190,7 +193,29 @@
     .top-bar { padding: 6px 8px; gap: 6px; }
     .top-right .sync-txt { display: none; }
     .tab-btn { padding: 6px 9px; font-size: 12px; }
-    .lock-out-btn { padding: 5px 8px; font-size: 11.5px; }
+    .refresh-btn {
+    border: 1px solid #bbf7d0;
+    background: #f0fdf4;
+    color: #15803d;
+    padding: 5px 10px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .lock-out-btn { padding: 5px 8px; font-size: 11.5px; }
+  }
+  .refresh-btn {
+    border: 1px solid #bbf7d0;
+    background: #f0fdf4;
+    color: #15803d;
+    padding: 5px 10px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
   }
   .lock-out-btn {
     border: 1px solid #fecaca;
@@ -223,7 +248,7 @@
     </div>
     <div class="remember-row">
       <label><input type="checkbox" id="rememberChk" checked /> 本设备记住口令</label>
-      <span>同步：2026-12-29 00:41</span>
+      <span>同步：2026-12-29 12:10</span>
     </div>
     <button type="submit" class="unlock-btn" id="unlockBtn">解锁进入看板</button>
     <div class="lock-err" id="lockErr"></div>
@@ -241,7 +266,8 @@
       <button class="tab-btn" data-view="qiaoshou">02 巧手</button>
     </div>
     <div class="top-right">
-      <span class="sync-txt">🔒 同步于 2026-12-29 00:41</span>
+      <span class="sync-txt">🔒 同步于 2026-12-29 12:10</span>
+      <button class="refresh-btn" id="btnForceRefresh" title="拉取服务器最新版本">🔄 刷新</button>
       <button class="lock-out-btn" id="btnLockOut">锁定</button>
     </div>
   </div>
@@ -249,9 +275,9 @@
 </div>
 
 <script>
-const SALT_B64 = "jYZaVRr7LzrqzFmm2U3x5A==";
+const SALT_B64 = "/ZMa0bL6BbNAUznarAg9jA==";
 const ITERATIONS = 200000;
-const VER = "20261229004112";
+const VER = "20261229121036";
 const LS_PWD_KEY = "xhs_warboard_passphrase_v1";
 
 let derivedKey = null;
@@ -385,6 +411,21 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
   btn.addEventListener("click", () => loadView(btn.dataset.view));
 });
 
+document.getElementById("btnForceRefresh").addEventListener("click", async () => {
+  const btn = document.getElementById("btnForceRefresh");
+  btn.textContent = "检查中…";
+  btn.disabled = true;
+  let targetVer = String(Date.now());
+  try {
+    const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+    if (r.ok) {
+      const info = await r.json();
+      if (info && info.ver) targetVer = String(info.ver);
+    }
+  } catch (_) {}
+  location.replace(location.pathname + "?v=" + encodeURIComponent(targetVer));
+});
+
 document.getElementById("btnLockOut").addEventListener("click", () => {
   derivedKey = null;
   viewHtmlCache.clear();
@@ -397,8 +438,20 @@ document.getElementById("btnLockOut").addEventListener("click", () => {
   document.getElementById("lockScreen").style.display = "flex";
 });
 
-// Auto-unlock if saved on this device
-(function autoBoot() {
+// Auto-check for newer deployment + auto-unlock if saved on this device
+(async function autoBoot() {
+  try {
+    const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+    if (r.ok) {
+      const info = await r.json();
+      const remoteVer = info && info.ver ? String(info.ver) : "";
+      if (remoteVer && remoteVer !== VER && sessionStorage.getItem("xhs_wb_reloaded_ver") !== remoteVer) {
+        sessionStorage.setItem("xhs_wb_reloaded_ver", remoteVer);
+        location.replace(location.pathname + "?v=" + encodeURIComponent(remoteVer));
+        return;
+      }
+    }
+  } catch (_) {}
   try {
     const saved = localStorage.getItem(LS_PWD_KEY);
     if (saved) {
