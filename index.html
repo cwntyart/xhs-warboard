@@ -248,7 +248,7 @@
     </div>
     <div class="remember-row">
       <label><input type="checkbox" id="rememberChk" checked /> 本设备记住口令</label>
-      <span>同步：2027-01-02 20:04</span>
+      <span id="lockSyncTxt">同步：2027-01-02 20:18</span>
     </div>
     <button type="submit" class="unlock-btn" id="unlockBtn">解锁进入看板</button>
     <div class="lock-err" id="lockErr"></div>
@@ -266,7 +266,7 @@
       <button class="tab-btn" data-view="qiaoshou">02 巧手</button>
     </div>
     <div class="top-right">
-      <span class="sync-txt">🔒 同步于 2027-01-02 20:04</span>
+      <span class="sync-txt">🔒 同步于 2027-01-02 20:18</span>
       <button class="refresh-btn" id="btnForceRefresh" title="拉取服务器最新版本">🔄 刷新</button>
       <button class="lock-out-btn" id="btnLockOut">锁定</button>
     </div>
@@ -275,11 +275,14 @@
 </div>
 
 <script>
-const SALT_B64 = "X8+2cvjYEqr83pZfdU3VMQ==";
+const DEFAULT_SALT_B64 = "iRpAALDaRp79K61iqflJPQ==";
 const ITERATIONS = 200000;
-const VER = "20270102200442";
+const DEFAULT_VER = "20270102201836";
 const LS_PWD_KEY = "xhs_warboard_passphrase_v1";
 
+let activeSaltB64 = DEFAULT_SALT_B64;
+let activeVer = DEFAULT_VER;
+let activeSyncedAt = "2027-01-02 20:18";
 let derivedKey = null;
 const viewHtmlCache = new Map();
 const mediaBlobCache = new Map();
@@ -291,11 +294,31 @@ function b64ToBytes(b64) {
   return out;
 }
 
-async function deriveAesKey(passphrase) {
+async function refreshRemoteMeta() {
+  try {
+    const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+    if (r.ok) {
+      const info = await r.json();
+      if (info && info.ver) activeVer = String(info.ver);
+      if (info && info.salt) activeSaltB64 = String(info.salt);
+      if (info && info.syncedAt) {
+        activeSyncedAt = String(info.syncedAt);
+        const lEl = document.getElementById("lockSyncTxt");
+        if (lEl) lEl.textContent = "同步：" + activeSyncedAt;
+        const sEl = document.querySelector(".sync-txt");
+        if (sEl) sEl.textContent = "🔒 同步于 " + activeSyncedAt;
+      }
+      return info;
+    }
+  } catch (_) {}
+  return null;
+}
+
+async function deriveAesKey(passphrase, saltB64) {
   const enc = new TextEncoder();
   const baseKey = await crypto.subtle.importKey("raw", enc.encode(passphrase), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
-    { name: "PBKDF2", salt: b64ToBytes(SALT_B64), iterations: ITERATIONS, hash: "SHA-256" },
+    { name: "PBKDF2", salt: b64ToBytes(saltB64 || activeSaltB64), iterations: ITERATIONS, hash: "SHA-256" },
     baseKey,
     { name: "AES-GCM", length: 256 },
     false,
@@ -303,11 +326,27 @@ async function deriveAesKey(passphrase) {
   );
 }
 
-async function fetchAndDecryptBytes(relUrl, key) {
-  const resp = await fetch(relUrl + "?v=" + VER, { cache: "no-store" });
-  if (!resp.ok) throw new Error("文件加载失败 (" + resp.status + ")");
+async function fetchAndDecryptBytes(relUrl, key, verOverride) {
+  const ver = verOverride || activeVer;
+  let resp;
+  try {
+    resp = await fetch(relUrl + "?v=" + encodeURIComponent(ver), { cache: "no-store" });
+  } catch (netErr) {
+    const err = new Error("网络连接异常，请稍后重试");
+    err.isNetwork = true;
+    throw err;
+  }
+  if (!resp.ok) {
+    const err = new Error("服务器文件加载失败 (" + resp.status + ")");
+    err.isNetwork = true;
+    throw err;
+  }
   const buf = new Uint8Array(await resp.arrayBuffer());
-  if (buf.length < 28) throw new Error("密文格式异常");
+  if (buf.length < 28) {
+    const err = new Error("密文正在同步更新，请稍后重试");
+    err.isNetwork = true;
+    throw err;
+  }
   const iv = buf.slice(0, 12);
   const ct = buf.slice(12);
   const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ct);
@@ -365,22 +404,37 @@ async function loadView(viewName) {
   frame.srcdoc = htmlText;
 }
 
-async function tryUnlock(passphrase, remember) {
+async function tryUnlock(passphrase, remember, isAuto) {
   const btn = document.getElementById("unlockBtn");
   const errEl = document.getElementById("lockErr");
+  const cleanPwd = String(passphrase || "").replace(/[​-‍﻿]/g, "").trim();
   errEl.textContent = "";
   btn.disabled = true;
   btn.textContent = "正在解密验证…";
   try {
-    const key = await deriveAesKey(passphrase.trim());
-    // Default to mobile-first publishing view on phones, full warboard on desktop
+    // Always sync latest salt & ver before decrypting so cached index.html never mismatches fresh .enc files
+    await refreshRemoteMeta();
     const defaultView = window.innerWidth <= 820 ? "mobile" : "warboard";
-    const bytes = await fetchAndDecryptBytes("views/" + defaultView + ".enc", key);
+    let key = await deriveAesKey(cleanPwd, activeSaltB64);
+    let bytes;
+    try {
+      bytes = await fetchAndDecryptBytes("views/" + defaultView + ".enc", key, activeVer);
+    } catch (firstErr) {
+      if (firstErr && firstErr.isNetwork) throw firstErr;
+      // Retry once with cache-busted version.json + fallback baked salt in case CDN updated mid-flight
+      const prevSalt = activeSaltB64;
+      await refreshRemoteMeta();
+      const retrySalt = activeSaltB64 !== prevSalt ? activeSaltB64 : (DEFAULT_SALT_B64 !== prevSalt ? DEFAULT_SALT_B64 : "");
+      if (!retrySalt) throw firstErr;
+      key = await deriveAesKey(cleanPwd, retrySalt);
+      activeSaltB64 = retrySalt;
+      bytes = await fetchAndDecryptBytes("views/" + defaultView + ".enc", key, activeVer + "_" + Date.now());
+    }
     const htmlText = new TextDecoder("utf-8").decode(bytes);
     derivedKey = key;
     viewHtmlCache.set(defaultView, htmlText);
     if (remember) {
-      try { localStorage.setItem(LS_PWD_KEY, passphrase.trim()); } catch (_) {}
+      try { localStorage.setItem(LS_PWD_KEY, cleanPwd); } catch (_) {}
     } else {
       try { localStorage.removeItem(LS_PWD_KEY); } catch (_) {}
     }
@@ -389,8 +443,15 @@ async function tryUnlock(passphrase, remember) {
     document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.view === defaultView));
     document.getElementById("viewerFrame").srcdoc = htmlText;
   } catch (e) {
-    errEl.textContent = "口令错误或解密失败，请检查后重试";
-    try { localStorage.removeItem(LS_PWD_KEY); } catch (_) {}
+    if (e && e.isNetwork) {
+      errEl.textContent = e.message || "网络加载异常，请点击解锁重试";
+    } else {
+      errEl.textContent = "口令错误或版本刚更新，请刷新重试";
+      if (!isAuto) {
+        // Keep saved password intact on transient mismatch unless user manually submitted wrong password
+        try { localStorage.removeItem(LS_PWD_KEY); } catch (_) {}
+      }
+    }
   } finally {
     btn.disabled = false;
     btn.textContent = "解锁进入看板";
@@ -440,23 +501,18 @@ document.getElementById("btnLockOut").addEventListener("click", () => {
 
 // Auto-check for newer deployment + auto-unlock if saved on this device
 (async function autoBoot() {
-  try {
-    const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
-    if (r.ok) {
-      const info = await r.json();
-      const remoteVer = info && info.ver ? String(info.ver) : "";
-      if (remoteVer && remoteVer !== VER && sessionStorage.getItem("xhs_wb_reloaded_ver") !== remoteVer) {
-        sessionStorage.setItem("xhs_wb_reloaded_ver", remoteVer);
-        location.replace(location.pathname + "?v=" + encodeURIComponent(remoteVer));
-        return;
-      }
-    }
-  } catch (_) {}
+  const info = await refreshRemoteMeta();
+  const remoteVer = info && info.ver ? String(info.ver) : "";
+  if (remoteVer && remoteVer !== DEFAULT_VER && sessionStorage.getItem("xhs_wb_reloaded_ver") !== remoteVer) {
+    sessionStorage.setItem("xhs_wb_reloaded_ver", remoteVer);
+    location.replace(location.pathname + "?v=" + encodeURIComponent(remoteVer));
+    return;
+  }
   try {
     const saved = localStorage.getItem(LS_PWD_KEY);
     if (saved) {
       document.getElementById("pwdInput").value = saved;
-      tryUnlock(saved, true);
+      tryUnlock(saved, true, true);
     }
   } catch (_) {}
 })();
