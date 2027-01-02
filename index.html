@@ -248,7 +248,7 @@
     </div>
     <div class="remember-row">
       <label><input type="checkbox" id="rememberChk" checked /> 本设备记住口令</label>
-      <span id="lockSyncTxt">同步：2027-01-02 20:18</span>
+      <span id="lockSyncTxt">同步：2027-01-02 23:33</span>
     </div>
     <button type="submit" class="unlock-btn" id="unlockBtn">解锁进入看板</button>
     <div class="lock-err" id="lockErr"></div>
@@ -266,7 +266,7 @@
       <button class="tab-btn" data-view="qiaoshou">02 巧手</button>
     </div>
     <div class="top-right">
-      <span class="sync-txt">🔒 同步于 2027-01-02 20:18</span>
+      <span class="sync-txt">🔒 同步于 2027-01-02 23:33</span>
       <button class="refresh-btn" id="btnForceRefresh" title="拉取服务器最新版本">🔄 刷新</button>
       <button class="lock-out-btn" id="btnLockOut">锁定</button>
     </div>
@@ -277,12 +277,12 @@
 <script>
 const DEFAULT_SALT_B64 = "iRpAALDaRp79K61iqflJPQ==";
 const ITERATIONS = 200000;
-const DEFAULT_VER = "20270102201836";
+const DEFAULT_VER = "20270102233302";
 const LS_PWD_KEY = "xhs_warboard_passphrase_v1";
 
 let activeSaltB64 = DEFAULT_SALT_B64;
 let activeVer = DEFAULT_VER;
-let activeSyncedAt = "2027-01-02 20:18";
+let activeSyncedAt = "2027-01-02 23:33";
 let derivedKey = null;
 const viewHtmlCache = new Map();
 const mediaBlobCache = new Map();
